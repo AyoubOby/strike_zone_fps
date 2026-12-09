@@ -293,7 +293,7 @@ $('bOnline').onclick=()=>{view('Online');mpStatus(mpActive?'Connected to room '+
 $('mpBack').onclick=()=>view('Main');
 function mpUpdateNameTag(g,name,team){
  const label=String(name||'Player').slice(0,16),side=team==='blue'?'BLUE':'RED';
- if(g.userData.nameTagText===label+'|'+side)return;
+ if(g.userData.nameTagText===label+'|'+side){if(g.userData.nameTag)g.userData.nameTag.visible=team===mpTeam;return;}
  let sprite=g.userData.nameTag;
  if(!sprite){
   const canvas=document.createElement('canvas');canvas.width=512;canvas.height=128;
