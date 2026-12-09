@@ -291,10 +291,29 @@ $('mpPvP').onclick=()=>mpSetMode('pvp');$('mpCoop').onclick=()=>mpSetMode('coop'
 $('mpRed').onclick=()=>mpSetTeam('red');$('mpBlue').onclick=()=>mpSetTeam('blue');
 $('bOnline').onclick=()=>{view('Online');mpStatus(mpActive?'Connected to room '+mpRoom:'Choose a team, then press PLAY ONLINE')};
 $('mpBack').onclick=()=>view('Main');
+function mpUpdateNameTag(g,name,team){
+ const label=String(name||'Player').slice(0,16),side=team==='blue'?'BLUE':'RED';
+ if(g.userData.nameTagText===label+'|'+side)return;
+ let sprite=g.userData.nameTag;
+ if(!sprite){
+  const canvas=document.createElement('canvas');canvas.width=512;canvas.height=128;
+  const tex=new T.CanvasTexture(canvas);tex.minFilter=T.LinearFilter;
+  sprite=new T.Sprite(new T.SpriteMaterial({map:tex,transparent:true,depthTest:true}));
+  sprite.position.set(0,2.25,0);sprite.scale.set(2.8,.7,1);sprite.renderOrder=5;g.add(sprite);
+  g.userData.nameTag=sprite;g.userData.nameTagCanvas=canvas;
+ }
+ const canvas=g.userData.nameTagCanvas,ctx=canvas.getContext('2d');ctx.clearRect(0,0,512,128);
+ ctx.fillStyle='rgba(8,12,20,.82)';ctx.beginPath();ctx.roundRect(10,12,492,104,20);ctx.fill();
+ ctx.fillStyle=team==='blue'?'#3898ff':'#ff514b';ctx.fillRect(18,20,9,88);
+ ctx.font='bold 48px Arial';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle='#fff';
+ ctx.fillText(label,260,62,440);
+ g.userData.nameTag.material.map.needsUpdate=true;g.userData.nameTagText=label+'|'+side;
+}
 function mpMakeAvatar(id,name,team){
  const g=new T.Group(),body=new T.Mesh(new T.BoxGeometry(.62,.82,.34),new T.MeshStandardMaterial({color:team==='blue'?0x2778d0:0xc63b35,roughness:.7}));body.position.y=1.05;g.add(body);
  const head=new T.Mesh(new T.SphereGeometry(.2,12,10),new T.MeshStandardMaterial({color:0xd8b18e}));head.position.y=1.62;g.add(head);
  const legMat=new T.MeshStandardMaterial({color:0x20242b});for(const x of [-.17,.17]){const leg=new T.Mesh(new T.BoxGeometry(.2,.7,.22),legMat);leg.position.set(x,.36,0);g.add(leg)}
+ mpUpdateNameTag(g,name,team);
  g.userData.mpId=id;g.traverse(o=>{if(o.isMesh)o.userData.mpId=id});scene.add(g);mpMeshes[id]=g;return g;
 }
 function mpRemove(id){if(mpMeshes[id]){scene.remove(mpMeshes[id]);delete mpMeshes[id]}delete mpPlayers[id]}
@@ -313,9 +332,9 @@ function mpConnect(joinCode){
    startGame();
   }
   if(m.type==='playerJoined'){mpPlayers[m.player.id]=m.player;if(!mpMeshes[m.player.id])mpMakeAvatar(m.player.id,m.player.name,m.player.team);mpRenderRoster()}
-  if(m.type==='state'&&m.player&&m.player.id!==mpId){mpPlayers[m.player.id]=m.player;if(!mpMeshes[m.player.id])mpMakeAvatar(m.player.id,m.player.name,m.player.team);const g=mpMeshes[m.player.id],p=m.player;g.position.set(p.x,p.y-1.7,p.z);g.rotation.y=p.yaw}
+  if(m.type==='state'&&m.player&&m.player.id!==mpId){mpPlayers[m.player.id]=m.player;if(!mpMeshes[m.player.id])mpMakeAvatar(m.player.id,m.player.name,m.player.team);const g=mpMeshes[m.player.id],p=m.player;mpUpdateNameTag(g,p.name,p.team);g.position.set(p.x,p.y-1.7,p.z);g.rotation.y=p.yaw}
   if(m.type==='playerLeft'){mpRemove(m.id);mpRenderRoster()}
-  if(m.type==='playerTeam'){if(mpPlayers[m.id])mpPlayers[m.id].team=m.team;mpRenderRoster()}
+  if(m.type==='playerTeam'){if(mpPlayers[m.id]){mpPlayers[m.id].team=m.team;mpUpdateNameTag(mpMeshes[m.id],mpPlayers[m.id].name,m.team)}mpRenderRoster()}
   if(m.type==='teamChanged'){mpTeam=m.team;mpSetTeam(mpTeam);mpRenderRoster()}
   if(m.type==='roomInfo'){mpMode=m.mode;mpSetMode(m.mode);mpRoom=m.room;mpRenderRoster()}
   if(m.type==='inviteStatus')$('mpInviteNotice').textContent=m.message||'';
