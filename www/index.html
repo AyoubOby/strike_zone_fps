@@ -41,6 +41,7 @@ html,body{overscroll-behavior:none}canvas{touch-action:none}
 #bjump{right:40px;bottom:146px;width:62px;height:62px}
 #brel{right:128px;bottom:124px;width:54px;height:54px}
 #bwpn{right:14px;top:62px;width:64px;height:40px;border-radius:8px}
+#bcam{right:88px;top:62px;width:64px;height:40px;border-radius:8px}
 #bpause{left:14px;top:50px;width:44px;height:36px;border-radius:8px}
 #jbase{position:fixed;width:100px;height:100px;margin:-50px;border:2px solid rgba(255,255,255,.4);border-radius:50%;display:none;pointer-events:none}
 #jknob{position:absolute;left:30px;top:30px;width:40px;height:40px;border-radius:50%;background:rgba(255,255,255,.5)}
@@ -102,7 +103,7 @@ button:hover{border-color:#f5a623}button:disabled{opacity:.35;cursor:default}
 <div id="jbase"><div id="jknob"></div></div>
 <canvas id="mm" width="224" height="224"></canvas>
 <div id="ed" style="display:none"><b>DRAG TO MOVE</b><span id="edName" style="color:#f5a623"></span><label>SIZE <input type="range" id="edSize" min=".5" max="1.8" step=".05"></label><button id="edReset">RESET</button><button id="edDone" class="buy">DONE</button></div>
-<div id="tui"><div class="tb" id="bfire">FIRE</div><div class="tb" id="bads">AIM</div><div class="tb" id="bjump">JUMP</div><div class="tb" id="brel">R</div><div class="tb" id="bwpn">SWAP</div><div class="tb" id="bpause">II</div></div>
+<div id="tui"><div class="tb" id="bfire">FIRE</div><div class="tb" id="bads">AIM</div><div class="tb" id="bjump">JUMP</div><div class="tb" id="brel">R</div><div class="tb" id="bwpn">SWAP</div><div class="tb" id="bcam">3RD</div><div class="tb" id="bpause">II</div></div>
 <div id="menu"><div class="panel">
 <div id="vMain">
 <div class="topbar"><div class="chip" id="money"></div><div class="chip" id="best"></div></div>
@@ -207,6 +208,8 @@ let ac;function snd(f,d,v){if(!ac)return;const n=ac.sampleRate*d|0,b=ac.createBu
  f2.frequency.value=f;s.buffer=b;g.gain.value=v*SV.set.vol;s.connect(f2);f2.connect(g);g.connect(ac.destination);s.start()}
 // state
 const P={pos:new T.Vector3(0,1.7,0),vy:0,yaw:0,pitch:0,hp:100,w:0,ammo:W.map(w=>w.mag),reload:0,cd:0,kick:0,sw:0,ground:true,ads:false,adsT:0,fired:false};
+let thirdPerson=false,localAvatar=null;
+function toggleCamera(){thirdPerson=!thirdPerson;$('bcam').textContent=thirdPerson?'1ST':'3RD';if(localAvatar)localAvatar.visible=thirdPerson;if(thirdPerson)P.ads=false;}
 let waveN=0,mmT=0,waveT=0,spotT=0,run=0,enemies=[],wave=0,score=0,kills=0,playing=false,dead=false,started=false,mouse=false,hitT=0,msgT=0;const keys={};
 const ray=new T.Raycaster();
 function mkEnemy(){const mat=new T.MeshStandardMaterial({color:new T.Color().setHSL(Math.random()*.08,.45,.3),roughness:.8}),
@@ -403,7 +406,8 @@ function shoot(){const w=W[P.w],s=S[P.w];if(P.cd>0||P.reload>0||P.sw>0)return;if
  if(P.ammo[P.w]===0)doReload()}
 function doReload(){const w=W[P.w];if(P.reload>0||P.ammo[P.w]>=S[P.w].mag)return;P.reload=w.rel;P.ads=false;snd(600,.08,.3)}
 // input
-addEventListener('keydown',e=>{const k=e.key.toLowerCase();keys[k]=1;if(e.code==='Space'){keys.space=1;e.preventDefault()}if(!playing)return;if(k==='r')doReload();if(k>='1'&&k<='8')sel(+k-1)});
+addEventListener('keydown',e=>{const k=e.key.toLowerCase();keys[k]=1;if(e.code==='Space'){keys.space=1;e.preventDefault()}if(!playing)return;if(k==='v')toggleCamera();if(k==='r')doReload();if(k>='1'&&k<='8')sel(+k-1)});
+$('bcam').onclick=toggleCamera;
 addEventListener('keyup',e=>{keys[e.key.toLowerCase()]=0;if(e.code==='Space')keys.space=0});
 addEventListener('mousedown',e=>{if(!playing)return;if(e.button===0)mouse=true;if(e.button===2&&P.reload<=0)P.ads=true});
 addEventListener('mouseup',e=>{if(e.button===0){mouse=false;P.fired=false}if(e.button===2)P.ads=false});
@@ -491,7 +495,13 @@ function loop(){requestAnimationFrame(loop);const dt=Math.min(clock.getDelta(),.
   if(SV.set.mm&&(mmT^=1))drawMM();hud();const w=W[P.w],sc=w.scope&&P.adsT>.9;
   cam.fov=75+(w.fov-75)*P.adsT;cam.updateProjectionMatrix();
   $('scope').style.display=sc?'block':'none';$('cross').style.display=sc||P.adsT>.5?'none':'block';
-  cam.position.copy(P.pos);cam.rotation.set(P.pitch,P.yaw,0);gun.visible=!sc;
+  if(thirdPerson){
+   cam.fov=75;cam.updateProjectionMatrix();
+   cam.position.set(P.pos.x+Math.sin(P.yaw)*4.6,P.pos.y+2.15,P.pos.z+Math.cos(P.yaw)*4.6);
+   cam.lookAt(P.pos.x-Math.sin(P.yaw)*4,P.pos.y+1.05+Math.sin(P.pitch)*3,P.pos.z-Math.cos(P.yaw)*4);
+   if(mpActive){if(!localAvatar){localAvatar=new T.Group();const body=new T.Mesh(new T.BoxGeometry(.62,.82,.34),new T.MeshStandardMaterial({color:mpTeam==='blue'?0x2778d0:0xc63b35,roughness:.7}));body.position.y=1.05;localAvatar.add(body);const head=new T.Mesh(new T.SphereGeometry(.2,12,10),new T.MeshStandardMaterial({color:0xd8b18e}));head.position.y=1.62;localAvatar.add(head);const lm=new T.MeshStandardMaterial({color:0x20242b});for(const x of [-.17,.17]){const leg=new T.Mesh(new T.BoxGeometry(.2,.7,.22),lm);leg.position.set(x,.36,0);localAvatar.add(leg)}mpUpdateNameTag(localAvatar,$('mpName').value.trim()||'You',mpTeam);scene.add(localAvatar)}localAvatar.visible=true;localAvatar.position.set(P.pos.x,P.pos.y-1.7,P.pos.z);localAvatar.rotation.y=P.yaw;}
+   gun.visible=false;$('scope').style.display='none';
+  }else{if(localAvatar)localAvatar.visible=false;cam.position.copy(P.pos);cam.rotation.set(P.pitch,P.yaw,0);gun.visible=!sc;}
   const bob=(keys.w||keys.a||keys.s||keys.d||joy.x||joy.y)&&P.ground?Math.sin(t*10)*.006*(1-P.adsT):0,lower=P.sw>0?P.sw/.3*.25:0,rl=P.reload>0?Math.sin(Math.min(1,(W[P.w].rel-P.reload)/W[P.w].rel)*Math.PI):0;
   gun.position.set(.22*(1-P.adsT),-.22+.06*P.adsT+bob-lower-rl*.12,-.45+P.kick*.025);gun.rotation.x=P.kick*.03-rl*.7;
  }else{gun.visible=false;cam.fov=75;cam.updateProjectionMatrix();cam.position.set(Math.cos(t*.08)*ML*.7,9,Math.sin(t*.08)*ML*.7);cam.lookAt(0,2,0);$('scope').style.display='none';$('cross').style.display='none'}
