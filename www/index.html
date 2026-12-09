@@ -307,7 +307,7 @@ function mpUpdateNameTag(g,name,team){
  ctx.fillStyle=team==='blue'?'#3898ff':'#ff514b';ctx.fillRect(18,20,9,88);
  ctx.font='bold 48px Arial';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle='#fff';
  ctx.fillText(label,260,62,440);
- g.userData.nameTag.material.map.needsUpdate=true;g.userData.nameTagText=label+'|'+side;
+ g.userData.nameTag.material.map.needsUpdate=true;g.userData.nameTag.visible=team===mpTeam;g.userData.nameTagText=label+'|'+side;
 }
 function mpMakeAvatar(id,name,team){
  const g=new T.Group(),body=new T.Mesh(new T.BoxGeometry(.62,.82,.34),new T.MeshStandardMaterial({color:team==='blue'?0x2778d0:0xc63b35,roughness:.7}));body.position.y=1.05;g.add(body);
@@ -335,7 +335,7 @@ function mpConnect(joinCode){
   if(m.type==='state'&&m.player&&m.player.id!==mpId){mpPlayers[m.player.id]=m.player;if(!mpMeshes[m.player.id])mpMakeAvatar(m.player.id,m.player.name,m.player.team);const g=mpMeshes[m.player.id],p=m.player;mpUpdateNameTag(g,p.name,p.team);g.position.set(p.x,p.y-1.7,p.z);g.rotation.y=p.yaw}
   if(m.type==='playerLeft'){mpRemove(m.id);mpRenderRoster()}
   if(m.type==='playerTeam'){if(mpPlayers[m.id]){mpPlayers[m.id].team=m.team;mpUpdateNameTag(mpMeshes[m.id],mpPlayers[m.id].name,m.team)}mpRenderRoster()}
-  if(m.type==='teamChanged'){mpTeam=m.team;mpSetTeam(mpTeam);mpRenderRoster()}
+  if(m.type==='teamChanged'){mpTeam=m.team;mpSetTeam(mpTeam);Object.keys(mpPlayers).forEach(id=>mpUpdateNameTag(mpMeshes[id],mpPlayers[id].name,mpPlayers[id].team));mpRenderRoster()}
   if(m.type==='roomInfo'){mpMode=m.mode;mpSetMode(m.mode);mpRoom=m.room;mpRenderRoster()}
   if(m.type==='inviteStatus')$('mpInviteNotice').textContent=m.message||'';
   if(m.type==='inviteReceived'){mpIncomingInvite=m;$('mpIncomingText').textContent=m.fromName+' ('+m.fromId+') invited you to join their '+String(m.team).toUpperCase()+' TEAM.';$('mpIncoming').style.display='block';view('Online')}
