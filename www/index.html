@@ -116,13 +116,20 @@ button:hover{border-color:#f5a623}button:disabled{opacity:.35;cursor:default}
 <p class="hint" id="hint"><b>WASD</b> move · <b>Mouse</b> aim · <b>Left click</b> shoot · <b>Right click</b> aim down sights<br><b>1-8 / Wheel</b> switch weapon · <b>R</b> reload · <b>Shift</b> sprint · <b>Space</b> jump · <b>Esc</b> pause<br>Enemies only attack when they see you, but gunshots are loud. Kills and cleared waves earn money.</p>
 </div>
 <div id="vOnline" style="display:none"><h2>ONLINE MULTIPLAYER</h2>
-<div class="hint">Up to 10 players · Create a room or join with a room code</div>
+<div class="hint">One tap finds an open room · Up to 10 players</div>
 <div class="prow"><button id="mpPvP" class="on">⚔ PvP</button><button id="mpCoop">🤝 CO-OP</button></div>
-<div style="margin:12px auto;max-width:440px"><input id="mpRoom" maxlength="8" placeholder="ROOM CODE (optional)" style="width:90%;padding:12px;background:#101722;color:white;border:1px solid #777;border-radius:5px;text-transform:uppercase;font:inherit;text-align:center">
+<div class="hint">CHOOSE YOUR TEAM</div><div class="prow"><button id="mpRed" class="on">🔴 RED TEAM</button><button id="mpBlue">🔵 BLUE TEAM</button></div>
+<div style="margin:12px auto;max-width:440px">
+<div class="hint">YOUR PLAYER ID</div><div id="mpMyId" style="font-weight:900;color:#f5c36b;letter-spacing:.12em;font-size:19px">Creating ID…</div>
 <input id="mpName" maxlength="16" placeholder="PLAYER NAME" style="width:90%;padding:12px;margin-top:8px;background:#101722;color:white;border:1px solid #777;border-radius:5px;font:inherit;text-align:center">
-<div style="margin-top:8px"><button id="mpCreate" class="big">CREATE / QUICK JOIN</button><button id="mpJoin" class="big alt">JOIN ROOM</button></div>
-<div id="mpStatus" class="hint">Server not connected</div><div id="mpRoster" class="hint"></div><button id="mpStart" class="big" style="display:none">START ONLINE MATCH</button>
-<label class="hint" style="display:block">Server URL (after deploying server)<br><input id="mpServer" style="width:90%;padding:8px;background:#101722;color:white;border:1px solid #777;border-radius:5px" placeholder="wss://your-server.onrender.com"></label>
+<input id="mpRoom" maxlength="8" placeholder="ROOM CODE (optional)" style="width:90%;padding:9px;margin-top:8px;background:#101722;color:white;border:1px solid #777;border-radius:5px;text-transform:uppercase;font:inherit;text-align:center">
+<button id="mpCreate" class="big">▶ PLAY ONLINE</button>
+<div class="hint">INVITE A FRIEND</div><input id="mpInviteId" maxlength="9" placeholder="FRIEND PLAYER ID (SZ-XXXXXX)" style="width:90%;padding:10px;background:#101722;color:white;border:1px solid #777;border-radius:5px;text-align:center;font:inherit">
+<button id="mpInvite" class="big alt">SEND TEAM INVITE</button>
+<div id="mpInviteNotice" class="hint" style="color:#f5c36b"></div>
+<div id="mpIncoming" style="display:none;margin:10px auto;padding:10px;border:1px solid #f5a623;border-radius:8px"><div id="mpIncomingText" class="hint"></div><button id="mpAccept" class="on">ACCEPT</button><button id="mpDecline">DECLINE</button></div>
+<div id="mpStatus" class="hint">Not connected</div><div id="mpRoster" class="hint"></div>
+<label class="hint" style="display:block">Server URL<br><input id="mpServer" value="wss://strike-zone-fps.onrender.com" style="width:90%;padding:8px;background:#101722;color:white;border:1px solid #777;border-radius:5px"></label>
 </div><button class="big alt" id="mpBack">BACK</button></div>
 <div id="vPause" style="display:none"><h2>PAUSED</h2><div class="stats" id="pst"></div>
 <button class="big" id="pResume">RESUME</button>
@@ -265,39 +272,83 @@ function menu(mode){playing=false;mouse=false;save();$('tui').style.display='non
  $('best').textContent=best?'BEST SCORE: '+best:'';$('menu').dataset.mode=mode;ui();pstats();view(p?'Pause':'Main')}
 
 // ===== ONLINE MULTIPLAYER =====
-let mpMode='pvp',mpSocket=null,mpRoom='',mpId='',mpPlayers={},mpLastSend=0,mpActive=false,mpSpawn={x:0,y:1.7,z:0};
+let mpMode='pvp',mpTeam='red',mpSocket=null,mpRoom='',mpId='',mpPlayers={},mpLastSend=0,mpActive=false,mpSpawn={x:0,y:1.7,z:0},mpIncomingInvite=null;
 const mpMeshes={};
+function mpGetPlayerId(){
+ try{
+  let id=localStorage.getItem('strikeZonePlayerId');
+  if(!/^SZ-[A-F0-9]{6}$/.test(String(id||''))){const a=new Uint8Array(3);crypto.getRandomValues(a);id='SZ-'+Array.from(a).map(v=>v.toString(16).padStart(2,'0')).join('').toUpperCase();localStorage.setItem('strikeZonePlayerId',id)}
+  return id;
+ }catch(e){return 'SZ-'+Math.random().toString(16).slice(2,8).toUpperCase()}
+}
+const mpPlayerId=mpGetPlayerId();
+$('mpMyId').textContent=mpPlayerId;
 function mpStatus(s){$('mpStatus').textContent=s}
 function mpSend(data){if(mpSocket&&mpSocket.readyState===WebSocket.OPEN)mpSocket.send(JSON.stringify(data))}
 function mpSetMode(m){mpMode=m;$('mpPvP').classList.toggle('on',m==='pvp');$('mpCoop').classList.toggle('on',m==='coop')}
+function mpSetTeam(t){mpTeam=t;$('mpRed').classList.toggle('on',t==='red');$('mpBlue').classList.toggle('on',t==='blue')}
 $('mpPvP').onclick=()=>mpSetMode('pvp');$('mpCoop').onclick=()=>mpSetMode('coop');
-$('bOnline').onclick=()=>{view('Online');mpStatus(mpActive?'Connected to room '+mpRoom:'Enter your deployed server URL to connect')};
+$('mpRed').onclick=()=>mpSetTeam('red');$('mpBlue').onclick=()=>mpSetTeam('blue');
+$('bOnline').onclick=()=>{view('Online');mpStatus(mpActive?'Connected to room '+mpRoom:'Choose a team, then press PLAY ONLINE')};
 $('mpBack').onclick=()=>view('Main');
-function mpMakeAvatar(id,name){
- const g=new T.Group(),body=new T.Mesh(new T.BoxGeometry(.62,.82,.34),new T.MeshStandardMaterial({color:0x2778d0,roughness:.7}));body.position.y=1.05;g.add(body);
+function mpUpdateNameTag(g,name,team){
+ const label=String(name||'Player').slice(0,16),side=team==='blue'?'BLUE':'RED';
+ if(g.userData.nameTagText===label+'|'+side){if(g.userData.nameTag)g.userData.nameTag.visible=team===mpTeam;return;}
+ let sprite=g.userData.nameTag;
+ if(!sprite){
+  const canvas=document.createElement('canvas');canvas.width=512;canvas.height=128;
+  const tex=new T.CanvasTexture(canvas);tex.minFilter=T.LinearFilter;
+  sprite=new T.Sprite(new T.SpriteMaterial({map:tex,transparent:true,depthTest:true}));
+  sprite.position.set(0,2.25,0);sprite.scale.set(2.8,.7,1);sprite.renderOrder=5;g.add(sprite);
+  g.userData.nameTag=sprite;g.userData.nameTagCanvas=canvas;
+ }
+ const canvas=g.userData.nameTagCanvas,ctx=canvas.getContext('2d');ctx.clearRect(0,0,512,128);
+ ctx.fillStyle='rgba(8,12,20,.82)';ctx.beginPath();ctx.roundRect(10,12,492,104,20);ctx.fill();
+ ctx.fillStyle=team==='blue'?'#3898ff':'#ff514b';ctx.fillRect(18,20,9,88);
+ ctx.font='bold 48px Arial';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle='#fff';
+ ctx.fillText(label,260,62,440);
+ g.userData.nameTag.material.map.needsUpdate=true;g.userData.nameTag.visible=team===mpTeam;g.userData.nameTagText=label+'|'+side;
+}
+function mpMakeAvatar(id,name,team){
+ const g=new T.Group(),body=new T.Mesh(new T.BoxGeometry(.62,.82,.34),new T.MeshStandardMaterial({color:team==='blue'?0x2778d0:0xc63b35,roughness:.7}));body.position.y=1.05;g.add(body);
  const head=new T.Mesh(new T.SphereGeometry(.2,12,10),new T.MeshStandardMaterial({color:0xd8b18e}));head.position.y=1.62;g.add(head);
  const legMat=new T.MeshStandardMaterial({color:0x20242b});for(const x of [-.17,.17]){const leg=new T.Mesh(new T.BoxGeometry(.2,.7,.22),legMat);leg.position.set(x,.36,0);g.add(leg)}
+ mpUpdateNameTag(g,name,team);
  g.userData.mpId=id;g.traverse(o=>{if(o.isMesh)o.userData.mpId=id});scene.add(g);mpMeshes[id]=g;return g;
 }
 function mpRemove(id){if(mpMeshes[id]){scene.remove(mpMeshes[id]);delete mpMeshes[id]}delete mpPlayers[id]}
-function mpRenderRoster(){const list=Object.values(mpPlayers);$('mpRoster').textContent=list.length?('ROOM '+mpRoom+' · '+(list.length+1)+'/10 PLAYERS\\n'+list.map(p=>p.name).join(' · ')):'Waiting for players…'}
+function mpRenderRoster(){const list=Object.values(mpPlayers);$('mpRoster').textContent='ROOM '+mpRoom+' · '+(list.length+1)+'/10 PLAYERS\nYOU: '+mpTeam.toUpperCase()+'\n'+(list.length?list.map(p=>(p.team||'red').toUpperCase()+' · '+p.name+' · '+p.id).join('\n'):'Waiting for players…')}
 function mpConnect(joinCode){
- const url=$('mpServer').value.trim();if(!/^wss?:\/\//i.test(url)){mpStatus('Enter your deployed multiplayer server URL first.');return}
+ const url=$('mpServer').value.trim();if(!/^wss?:\/\//i.test(url)){mpStatus('Server URL must start with wss://');return}
  if(mpSocket)try{mpSocket.close()}catch(e){}mpStatus('Connecting…');
  try{mpSocket=new WebSocket(url)}catch(e){mpStatus('Invalid server URL');return}
- mpSocket.onopen=()=>{mpSend({type:'join',room:joinCode||'',mode:mpMode,name:$('mpName').value.trim()||'Player'});mpStatus('Connected · joining room…')};
+ mpSocket.onopen=()=>{mpSend({type:'join',room:joinCode||'',mode:mpMode,name:$('mpName').value.trim()||'Player',playerId:mpPlayerId,team:mpTeam});mpStatus('Connected · finding a room…')};
  mpSocket.onmessage=ev=>{let m;try{m=JSON.parse(ev.data)}catch(e){return}
-  if(m.type==='joined'){mpId=m.id;mpRoom=m.room;mpActive=true;if(m.spawn){mpSpawn=m.spawn;P.pos.set(mpSpawn.x,mpSpawn.y,mpSpawn.z);}$('mpStart').style.display='block';mpPlayers={};(m.players||[]).forEach(p=>{mpPlayers[p.id]=p;if(!mpMeshes[p.id])mpMakeAvatar(p.id,p.name)});$('mpRoom').value=mpRoom;mpStatus('Connected · '+m.mode.toUpperCase()+' · room '+mpRoom);mpRenderRoster()}
-  if(m.type==='playerJoined'){mpPlayers[m.player.id]=m.player;if(!mpMeshes[m.player.id])mpMakeAvatar(m.player.id,m.player.name);mpRenderRoster()}
-  if(m.type==='state'&&m.player&&m.player.id!==mpId){mpPlayers[m.player.id]=m.player;if(!mpMeshes[m.player.id])mpMakeAvatar(m.player.id,m.player.name);const g=mpMeshes[m.player.id],p=m.player;g.position.set(p.x,p.y-1.7,p.z);g.rotation.y=p.yaw}
+  if(m.type==='joined'){
+   mpId=m.id;mpRoom=m.room;mpTeam=m.team||mpTeam;mpSetTeam(mpTeam);mpActive=true;
+   if(m.spawn){mpSpawn=m.spawn;P.pos.set(mpSpawn.x,mpSpawn.y,mpSpawn.z)}
+   mpPlayers={};(m.players||[]).forEach(p=>{mpPlayers[p.id]=p;if(!mpMeshes[p.id])mpMakeAvatar(p.id,p.name,p.team)});
+   $('mpRoom').value=mpRoom;mpStatus('Connected · '+m.mode.toUpperCase()+' · room '+mpRoom+' · '+mpTeam.toUpperCase()+' TEAM');mpRenderRoster();
+   startGame();
+  }
+  if(m.type==='playerJoined'){mpPlayers[m.player.id]=m.player;if(!mpMeshes[m.player.id])mpMakeAvatar(m.player.id,m.player.name,m.player.team);mpRenderRoster()}
+  if(m.type==='state'&&m.player&&m.player.id!==mpId){mpPlayers[m.player.id]=m.player;if(!mpMeshes[m.player.id])mpMakeAvatar(m.player.id,m.player.name,m.player.team);const g=mpMeshes[m.player.id],p=m.player;mpUpdateNameTag(g,p.name,p.team);g.position.set(p.x,p.y-1.7,p.z);g.rotation.y=p.yaw}
   if(m.type==='playerLeft'){mpRemove(m.id);mpRenderRoster()}
-  if(m.type==='hit'&&m.target===mpId){P.hp=Math.max(0,P.hp-m.damage);if(P.hp<=0){P.hp=100;msg('ELIMINATED · RESPAWNED')}}
+  if(m.type==='playerTeam'){if(mpPlayers[m.id]){mpPlayers[m.id].team=m.team;mpUpdateNameTag(mpMeshes[m.id],mpPlayers[m.id].name,m.team)}mpRenderRoster()}
+  if(m.type==='teamChanged'){mpTeam=m.team;mpSetTeam(mpTeam);Object.keys(mpPlayers).forEach(id=>mpUpdateNameTag(mpMeshes[id],mpPlayers[id].name,mpPlayers[id].team));mpRenderRoster()}
   if(m.type==='roomInfo'){mpMode=m.mode;mpSetMode(m.mode);mpRoom=m.room;mpRenderRoster()}
+  if(m.type==='inviteStatus')$('mpInviteNotice').textContent=m.message||'';
+  if(m.type==='inviteReceived'){mpIncomingInvite=m;$('mpIncomingText').textContent=m.fromName+' ('+m.fromId+') invited you to join their '+String(m.team).toUpperCase()+' TEAM.';$('mpIncoming').style.display='block';view('Online')}
+  if(m.type==='inviteAccepted')$('mpInviteNotice').textContent=m.playerName+' accepted your invitation!';
+  if(m.type==='inviteDeclined')$('mpInviteNotice').textContent='Your invitation was declined.';
   if(m.type==='error')mpStatus(m.message||'Server error');
  };
  mpSocket.onerror=()=>mpStatus('Connection failed. Check server URL and deployment.');mpSocket.onclose=()=>{mpActive=false;mpStatus('Disconnected from multiplayer server')};
 }
-$('mpCreate').onclick=()=>mpConnect('');$('mpStart').onclick=()=>startGame();$('mpJoin').onclick=()=>{const c=$('mpRoom').value.trim().toUpperCase();if(!c){mpStatus('Enter a room code to join.');return}mpConnect(c)};
+$('mpCreate').onclick=()=>{if(mpActive){view('Online');mpStatus('Already connected to room '+mpRoom);return}mpConnect($('mpRoom').value.trim().toUpperCase())};
+$('mpInvite').onclick=()=>{if(!mpActive){$('mpInviteNotice').textContent='Join online first, then invite your friend.';return}const target=$('mpInviteId').value.trim().toUpperCase();mpSend({type:'invite',targetId:target});};
+$('mpAccept').onclick=()=>{if(mpIncomingInvite){mpSend({type:'inviteAccept'});$('mpIncoming').style.display='none';$('mpInviteNotice').textContent='Joining your friend’s team…';mpIncomingInvite=null}};
+$('mpDecline').onclick=()=>{mpSend({type:'inviteDecline'});$('mpIncoming').style.display='none';mpIncomingInvite=null};
 function mpDisconnect(){if(mpSocket){mpSocket.close();mpSocket=null}mpActive=false;Object.keys(mpMeshes).forEach(mpRemove)}
 
 // ===== settings =====
